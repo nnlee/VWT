@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>2D Aerodynamics Lab</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.4 system-ui, sans-serif; color: #222; height: 100vh; display: flex; flex-direction: column; }
+  header { padding: 6px 14px; background: #1f3a5f; color: #fff; display: flex; gap: 18px; align-items: baseline; }
+  header h1 { font-size: 16px; margin: 0; }
+  nav button { background: none; border: 0; color: #cfe0f5; font: inherit; padding: 4px 10px; border-bottom: 2px solid transparent; cursor: pointer; }
+  nav button.on { color: #fff; border-color: #fff; } nav button:disabled { opacity: .5; cursor: default; }
+  main[hidden] { display: none; }
+  main { flex: 1; display: flex; min-height: 0; }
+  aside { width: 320px; overflow-y: auto; padding: 10px 12px; border-right: 1px solid #ccc; background: #fafafa; }
+  aside h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: #666; margin: 14px 0 6px; }
+  aside h2:first-child { margin-top: 0; }
+  #stage { flex: 1; position: relative; min-width: 0; }
+  canvas#flow, canvas#anim, canvas#flow2, canvas#anim2 { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  canvas#anim, canvas#anim2 { pointer-events: none; }
+  select, button, input[type=number] { font: inherit; }
+  select { width: 100%; padding: 3px; }
+  .note { font-size: 12px; color: #555; margin: 4px 0; }
+  ul#elements { list-style: none; margin: 0; padding: 0; }
+  ul#elements li { display: flex; align-items: center; gap: 6px; padding: 5px 4px; border-bottom: 1px solid #e4e4e4; font-size: 12.5px; }
+  ul#elements li.empty { color: #777; font-style: italic; border: 0; }
+  ul#elements .txt { flex: 1; }
+  .dot { width: 12px; height: 12px; border-radius: 50%; flex: none; background: #333; }
+  .dot.source { background: #e8891d; } .dot.sink { background: #3b82c4; } .dot.vortex { background: #8e44ad; } .dot.doublet { background: #2e9b5a; } .dot.uniform { background: #333; }
+  #addButtons { display: flex; flex-wrap: wrap; gap: 4px; }
+  #addButtons button, ul button { padding: 2px 7px; cursor: pointer; }
+  label.opt { display: block; margin: 3px 0; }
+  #readout { font: 12px/1.5 ui-monospace, Menlo, monospace; white-space: pre; background: #fff; border: 1px solid #ddd; padding: 6px 8px; min-height: 5.6em; }
+  #stats { font-size: 11px; color: #777; margin-top: 4px; }
+  #panel { position: absolute; top: 10px; right: 10px; width: min(250px, 62%); max-height: calc(100% - 20px); overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+  #panel[hidden] { display: none; }
+  .card { background: rgba(255,255,255,.96); border: 1px solid #999; border-radius: 6px; padding: 8px 10px; box-shadow: 0 2px 8px rgba(0,0,0,.18); }
+  .card.flash { outline: 3px solid #f5b400; }
+  .cardHead { display: flex; align-items: center; gap: 6px; } .cardHead b { flex: 1; }
+  .cardHead button { border: 0; background: none; cursor: pointer; font-size: 14px; color: #555; padding: 0 3px; }
+  .helpIcon { width: 16px; height: 16px; border-radius: 50%; background: #ddd; color: #444; font-size: 11px; text-align: center; line-height: 16px; cursor: help; }
+  .cardTitle { font-size: 11.5px; color: #555; margin: 2px 0 4px; }
+  .frow { display: grid; grid-template-columns: 1fr 76px; gap: 0 8px; align-items: center; margin: 3px 0; font-size: 12.5px; }
+  .frow input[type=number] { width: 76px; padding: 2px 4px; } .frow input[type=range] { grid-column: 1 / 3; width: 100%; margin: 0; }
+  .card.folded .cardBody { display: none; } .posToggle { font-size: 12px; color: #1f5fa8; display: inline-block; margin: 2px 0; text-decoration: none; }
+  .posBox[hidden] { display: none; }
+  .cardBtns { display: flex; gap: 6px; justify-content: flex-end; margin-top: 6px; } .cardBtns button { font-size: 12px; padding: 2px 8px; cursor: pointer; }
+  #afHover { font: 12px/1.5 ui-monospace, Menlo, monospace; white-space: pre; background: #fff; border: 1px solid #ddd; padding: 6px 8px; min-height: 5.6em; }
+  #afOut { font: 11.5px/1.55 ui-monospace, Menlo, monospace; white-space: pre; background: #fff; border: 1px solid #ddd; padding: 6px 8px; }
+  #cpPlot { width: 100%; height: 190px; display: block; background: #fff; border: 1px solid #ddd; }
+  #afWarn { font-size: 11.5px; color: #8a5a00; margin: 6px 0 0; padding-left: 16px; }
+  .arow { display: grid; grid-template-columns: 1fr 70px; gap: 0 8px; align-items: center; margin: 3px 0; }
+  .arow input[type=range] { grid-column: 1 / 3; width: 100%; margin: 0; } .arow input[type=number] { width: 70px; }
+  .hint { position: absolute; right: 10px; bottom: 8px; font-size: 11px; color: #888; background: rgba(255,255,255,.8); padding: 2px 6px; border-radius: 3px; pointer-events: none; }
+</style>
+</head>
+<body>
+<header>
+  <h1>2D Aerodynamics Lab</h1>
+  <nav><button id="tabBtnFlow" class="on">Build a flow</button><button id="tabBtnAir">Airfoils</button></nav>
+  <a href="manual-student.html" target="_blank" rel="noopener" style="margin-left:auto;color:#cfe0f5">Student guide</a>
+</header>
+<main id="tabFlow">
+  <aside>
+    <h2>Start from an example</h2>
+    <select id="preset"></select>
+    <div class="note" id="presetNote"></div>
+
+    <h2>Flow elements</h2>
+    <ul id="elements"></ul>
+    <div id="addButtons"></div>
+    <div class="note">Drag a source, vortex or doublet on the canvas to move it (hold Shift to snap to 0.1). Click one (or press Edit) to open its panel in the top-right corner of the canvas; panels stay open so you can tune several elements side by side. Scroll the mouse wheel over a number to step it.</div>
+
+    <h2>Animation</h2>
+    <button id="playBtn">⏸ Pause</button>
+    <label class="opt">Speed <input type="range" id="animSpeed" min="-1" max="0.5" step="0.05" value="0"> <span id="animSpeedTxt">×1.0</span></label>
+    <label class="opt">Particle density <input type="range" id="animDensity" min="0.2" max="6" step="0.2" value="2"></label>
+    <label class="opt"><input type="checkbox" id="optColor" checked> Colour particles by speed (blue slow → red fast)</label>
+    <div class="note">Particles move with the true local velocity, so they visibly speed up where the flow speeds up. Speed ×1 = a particle moving at the stream speed crosses a fifth of the view per second.</div>
+
+    <h2>Display</h2>
+    <label class="opt"><input type="checkbox" id="optLines" checked> Show streamlines</label>
+    <label class="opt"><input type="checkbox" id="optHide" checked> Hide streamlines inside closed bodies</label>
+    <label class="opt"><input type="checkbox" id="optStag" checked> Mark stagnation points</label>
+    <label class="opt"><input type="checkbox" id="optArrows" checked> Flow-direction arrows</label>
+    <label class="opt">Streamline spacing <input type="range" id="optSpacing" min="9" max="40" value="18"></label>
+    <button id="resetView">Reset view</button>
+
+    <h2>Save / load</h2>
+    <button id="saveFlow">Save to file</button> <button id="loadFlow">Load file…</button>
+    <input type="file" id="fileFlow" accept=".json,application/json" hidden>
+    <div class="note" id="ioMsgFlow"></div>
+
+    <h2>Under the cursor</h2>
+    <div id="readout">Move the mouse over the flow.</div>
+    <div id="stats"></div>
+  </aside>
+  <div id="stage">
+    <canvas id="flow"></canvas>
+    <canvas id="anim"></canvas>
+    <div id="panel" hidden></div>
+    <div class="hint">drag: pan · wheel: zoom · double-click: reset view</div>
+  </div>
+</main>
+
+<main id="tabAir" hidden>
+  <aside>
+    <h2>Airfoil</h2>
+    <select id="afSel"></select>
+    <div class="note" id="afNote"></div>
+    <div id="afCustom" hidden>
+      <div class="arow"><label>Camber m <span id="afMtxt"></span></label><span></span><input type="range" id="afM" min="0" max="9.5" step="0.5" value="2"></div>
+      <div class="arow"><label>Position of max camber p <span id="afPtxt"></span></label><span></span><input type="range" id="afP" min="10" max="90" step="5" value="40"></div>
+      <div class="arow"><label>Thickness t <span id="afTtxt"></span></label><span></span><input type="range" id="afT" min="2" max="30" step="0.5" value="12"></div>
+      <div class="note">Percent of chord. Camber 0 gives a symmetric section (the position then has no effect). Wheel over a slider to step it.</div>
+    </div>
+    <h2>Reference frame</h2>
+    <label class="opt"><input type="radio" name="afFrame" value="body" checked> Airfoil fixed, freestream tilted by α</label>
+    <label class="opt"><input type="radio" name="afFrame" value="wind"> Freestream horizontal, airfoil rotated (about ¼ chord)</label>
+    <h2>Angle</h2>
+    <div class="arow"><label for="afAlphaNum">Angle of attack α (degrees)</label><input type="number" id="afAlphaNum" min="-20" max="25" step="0.5" value="4">
+      <input type="range" id="afAlpha" min="-15" max="20" step="0.5" value="4"></div>
+    <div class="note">Scroll the mouse wheel over the number to step it (Shift = finer). The picture is the same flow either way; only the reference frame changes.</div>
+
+    <h2>Results (potential flow, V∞ = 1, c = 1)</h2>
+    <div id="afOut"></div>
+    <ul id="afWarn"></ul>
+
+    <h2>Pressure coefficient</h2>
+    <canvas id="cpPlot"></canvas>
+    <label class="opt"><input type="checkbox" id="afExact" disabled> Overlay exact solution (Joukowski only)</label>
+    <div class="note">Plotted as −Cp, so suction is up. Upper surface blue, lower orange; the red dot is the front stagnation point (Cp = 1).</div>
+
+    <h2>Animation</h2>
+    <button id="afPlay">⏸ Pause</button>
+    <label class="opt">Speed <input type="range" id="afSpeed" min="-1" max="0.5" step="0.05" value="0"> <span id="afSpeedTxt">×1.0</span></label>
+    <label class="opt">Particle density <input type="range" id="afDensity" min="0.2" max="6" step="0.2" value="2"></label>
+    <label class="opt"><input type="checkbox" id="afColor" checked> Colour particles by speed</label>
+
+    <h2>Display</h2>
+    <label class="opt"><input type="checkbox" id="afLines" checked> Show streamlines</label>
+    <label class="opt"><input type="checkbox" id="afSurf" checked> Colour the surface by Cp</label>
+    <label class="opt"><input type="checkbox" id="afHeat"> Cp heat map (blue = suction, red = high pressure)</label>
+    <label class="opt"><input type="checkbox" id="afStag" checked> Mark stagnation point</label>
+    <label class="opt"><input type="checkbox" id="afArrows" checked> Flow-direction arrows</label>
+    <label class="opt">Streamline spacing <input type="range" id="afSpacing" min="9" max="40" value="18"></label>
+    <button id="afReset">Reset view</button>
+
+    <h2>Save / load</h2>
+    <button id="saveAir">Save to file</button> <button id="loadAir">Load file…</button>
+    <input type="file" id="fileAir" accept=".json,application/json" hidden>
+    <div class="note" id="ioMsgAir"></div>
+
+    <h2>Under the cursor</h2>
+    <div id="afHover">Move the mouse over the flow.</div>
+    <div id="afStats" class="note"></div>
+  </aside>
+  <div id="stage2" style="flex:1;position:relative;min-width:0">
+    <canvas id="flow2"></canvas>
+    <canvas id="anim2"></canvas>
+    <div class="hint">drag: pan · wheel: zoom · double-click: reset view</div>
+  </div>
+</main>
+
+<script src="js/physics/elementary.js"></script>
+<script src="js/physics/classic.js"></script>
+<script src="js/physics/streamlines.js"></script>
+<script src="js/physics/linalg.js"></script>
+<script src="js/physics/panels.js"></script>
+<script src="js/physics/airfoils.js"></script>
+<script src="js/ui/flowtools.js"></script>
+<script src="js/ui/state.js"></script>
+<script src="js/ui/viewport.js"></script>
+<script src="js/ui/particles.js"></script>
+<script src="js/ui/flowview.js"></script>
+<script src="js/ui/airfoilview.js"></script>
+<script src="js/ui/saveload.js"></script>
+<script src="js/ui/app.js"></script>
+<script src="js/ui/airfoilapp.js"></script>
+</body>
+</html>

@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>2D Aerodynamics Lab — Instructor and Developer Manual</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  body { font: 15.5px/1.55 system-ui, sans-serif; max-width: 980px; margin: 0 auto; padding: 1em 1.2em 5em; color: #222; }
+  h1 { font-size: 1.8em; margin-bottom: .2em; } h2 { margin-top: 2.2em; border-bottom: 2px solid #1f3a5f; padding-bottom: .1em; color: #1f3a5f; } h3 { margin-top: 1.5em; }
+  code, kbd { background: #eef1f5; padding: 0 .3em; border-radius: 3px; font-size: .92em; }
+  pre { background: #f4f6f9; border: 1px solid #dde; border-radius: 5px; padding: .6em .9em; overflow-x: auto; font-size: 13px; line-height: 1.45; }
+  pre code { background: none; padding: 0; }
+  .box { border-left: 4px solid #1f3a5f; background: #f1f5fa; padding: .5em 1em; margin: 1em 0; } .warn { border-color: #c77700; background: #fff5e4; }
+  table { border-collapse: collapse; margin: 1em 0; width: 100%; font-size: .92em; } th, td { border: 1px solid #ccc; padding: 4px 8px; text-align: left; vertical-align: top; } th { background: #eef1f5; }
+  nav.toc { background: #f6f6f6; padding: .6em 1.2em; border-radius: 6px; line-height: 2; } nav.toc a { margin-right: 1em; white-space: nowrap; }
+</style>
+</head>
+<body>
+<h1>2D Aerodynamics Lab — Instructor and Developer Manual</h1>
+<p>This manual explains how the lab was built, why it is built that way, and how to change it. A separate <a href="manual-student.html">Student Guide</a> explains how to <i>use</i> it. You do not need to be a JavaScript expert: the code is plain, commented, and uses no frameworks.</p>
+
+<nav class="toc"><a href="#overview">1 Overview</a><a href="#run">2 Running and hosting</a><a href="#arch">3 Architecture</a><a href="#phys">4 Physics reference</a><a href="#ui">5 The user interface</a><a href="#data">6 Data flow</a><a href="#num">7 Numerical notes</a><a href="#tests">8 Testing</a><a href="#modify">9 How to modify</a><a href="#teach">10 Teaching notes</a><a href="#trouble">11 Troubleshooting</a><a href="#limits">12 Limits</a></nav>
+
+<h2 id="overview">1. Overview</h2>
+<h3>What it is</h3>
+<p>A browser application with two tabs.</p>
+<ul>
+  <li><b>Build a flow</b>: superposition of the elementary flows of Anderson Chapter 3 (uniform, source/sink, vortex, doublet), with live streamlines, stagnation points, closed-body detection, animated particles and a hover readout of velocity and Cp.</li>
+  <li><b>Airfoils</b>: a lifting panel method (Anderson Ch. 4/5 ideas) for six presets and a generic NACA 4-digit airfoil. It reports cl, Γ, cm (about c/4 and the leading edge), centre of pressure, minimum Cp, the stagnation point, and a Cp plot; and it shows streamlines, particles and an optional Cp colouring, in either reference frame.</li>
+  <li>Either tab can be saved to, and loaded from, a small JSON file.</li>
+</ul>
+<h3>Design constraints (the reasons for most decisions)</h3>
+<ol>
+  <li><b>Vanilla JavaScript only</b>: no framework, no npm, no build step. The source files <i>are</i> the program.</li>
+  <li><b>Must work from <code>file://</code>, any static server, and GitHub Pages.</b> Browsers refuse ES modules (<code>type="module"</code>) on <code>file://</code>, so every file is a classic script that attaches to one global object, <code>Aero</code>.</li>
+  <li><b>The physics is separate from the renderer.</b> Everything in <code>js/physics/</code> knows nothing about the page (no DOM, no canvas), so it can be read, tested and reused on its own.</li>
+  <li><b>Readable, commented code</b>, because students may read it.</li>
+  <li><b>Everything is tested against closed-form solutions</b> before it is trusted (see section 8).</li>
+</ol>
+
+<h2 id="run">2. Running and hosting</h2>
+<table>
+<tr><th>How</th><th>Steps</th></tr>
+<tr><td>Local file</td><td>Double-click <code>app.html</code>. Should work in any current browser, because nothing is loaded by <code>fetch</code> or as a module (tested here only in a Chromium-based browser; see section 12). The Save button downloads a file; Load uses a file picker.</td></tr>
+<tr><td>Local server</td><td>In the folder run <code>python3 -m http.server 8000</code> and open <code>http://127.0.0.1:8000/app.html</code>.</td></tr>
+<tr><td>GitHub Pages</td><td>Put the whole folder in a repository, enable Pages (Settings, Pages, deploy from the main branch, root). All paths are relative, so no change is needed. The app is then at <code>https://USER.github.io/REPO/app.html</code>.</td></tr>
+</table>
+<p>The pages in the folder:</p>
+<table>
+<tr><th>Page</th><th>Purpose</th></tr>
+<tr><td><code>app.html</code></td><td>The student application.</td></tr>
+<tr><td><code>manual-student.html</code>, <code>manual-instructor.html</code></td><td>The two manuals.</td></tr>
+<tr><td><code>index.html</code>, <code>stage2.html</code>, <code>stage3a.html</code>, <code>stage3b.html</code>, <code>stage3c.html</code></td><td>Test harnesses for the physics, one per development stage, with plots and tables. Open one and the banner at the top says how many tests passed.</td></tr>
+<tr><td><code>stage4tests.html</code></td><td>Tests of the UI geometry helpers, the particle code, airfoil view, moments, frames and save/load.</td></tr>
+<tr><td><code>CHECKPOINT.md</code></td><td>The development log: conventions, measured values, limitations. Read it if you want the history behind a number.</td></tr>
+</table>
+
+<h2 id="arch">3. Architecture</h2>
+<h3>Layers</h3>
+<pre><code>js/physics/   PHYSICS. No DOM. Pure functions and data.
+   elementary.js   uniform / source / vortex / doublet; Aero.Flow (psi, velocity, speed, cp)
+   classic.js      Rankine oval, rotating cylinder presets, analytic references, Kutta-Joukowski
+   linalg.js       dense linear solver (Gaussian elimination, partial pivoting)
+   panels.js       panel geometry; source, Hess-Smith and vortex panel solvers
+   airfoils.js     NACA 4/5-digit, Joukowski, presets, analyze() (cl, cm, Cp ...), liftCurve()
+   streamlines.js  Runge-Kutta 4 streamline tracer for ANY velocity function
+
+js/ui/        INTERFACE. Uses the physics through the Aero object, draws on canvases.
+   state.js        the list of flow elements ("Store") and what the editor shows for each type
+   viewport.js     world coordinates &lt;-&gt; pixels, pan, zoom
+   flowtools.js    stagnation points, closed bodies, evenly spaced streamlines
+   particles.js    the animated particles
+   flowview.js     draws the "Build a flow" canvas and handles the mouse
+   airfoilview.js  FlowView subclass for airfoils, Cp plot, colour scale
+   saveload.js     JSON save/load, with validation
+   app.js          wires the "Build a flow" tab (sidebar, editor cards)
+   airfoilapp.js   wires the "Airfoils" tab and the tab switch
+
+js/test/      TESTS. One file per stage, plus small harness page scripts.</code></pre>
+
+<h3>Conventions you must know before editing</h3>
+<ul>
+  <li><b>One global.</b> Each file is an immediately-invoked function that adds to <code>Aero</code>: <code>(function (root) { const Aero = root.Aero; ... })(globalThis or window)</code>. Script <b>order matters</b>; <code>app.html</code> lists the files in dependency order. A new file must be added to every page that needs it (including test pages).</li>
+  <li><b>Elements are plain objects</b>: <code>{type:'vortex', gamma:3, x0:0, y0:0}</code>. A flow is an array of them. The UI adds an <code>id</code> field that the physics ignores. This makes saving trivial.</li>
+  <li><b>Angles are radians in the physics</b> (<code>Aero.deg(x)</code> converts degrees). The UI shows degrees.</li>
+  <li><b>Anderson's signs</b>: a vortex with Γ &gt; 0 is <b>clockwise</b>; Cp = 1 − (V/V<sub>∞</sub>)²; a doublet with κ &gt; 0 points in +x; lift per unit span L′ = ρ V<sub>∞</sub> Γ.</li>
+  <li><b>y is up</b> in world coordinates. Pixel y is down; <code>Viewport.py()</code> flips it.</li>
+  <li><b>Moments are nose-up positive</b> (Anderson's convention). Internally the pressure moment is computed counter-clockwise and negated.</li>
+  <li><b>Airfoil geometry</b>: chord 1, leading edge at the origin, trailing edge at (1,0), vertices <b>clockwise from the trailing edge</b>. The panel solvers rely on this ordering.</li>
+</ul>
+
+<h2 id="phys">4. Physics reference</h2>
+<h3>4.1 Elementary flows — <code>elementary.js</code></h3>
+<table>
+<tr><th>Element</th><th>Stream function ψ</th><th>Velocity</th></tr>
+<tr><td>uniform (V, α)</td><td>V(y cosα − x sinα)</td><td>u = V cosα, v = V sinα</td></tr>
+<tr><td>source (Λ)</td><td>(Λ/2π)θ</td><td>V<sub>r</sub> = Λ/(2πr)</td></tr>
+<tr><td>vortex (Γ, clockwise)</td><td>(Γ/2π) ln r</td><td>V<sub>θ</sub> = −Γ/(2πr)</td></tr>
+<tr><td>doublet (κ)</td><td>−(κ/2π) sinθ / r</td><td>V<sub>r</sub> = −(κ/2π)cosθ/r², V<sub>θ</sub> = −(κ/2π)sinθ/r²</td></tr>
+</table>
+<p>Main entry points: <code>Aero.Flow.velocity(elements, x, y)</code> returns <code>{u, v}</code>; <code>Aero.Flow.psi</code>, <code>.speed</code>, <code>.freestreamSpeed</code> and <code>.cp(elements, x, y, Vinf?)</code>. Within 1e-9 of a singular element the functions return <code>NaN</code> rather than infinity; every caller skips NaN. Ready-made flows: <code>Aero.Presets.cylinder</code>, <code>.rankineOval</code>, <code>.rotatingCylinder</code>. Analytic references (used by the tests) are in <code>Aero.Analytic</code>; <code>Aero.Lift.kuttaJoukowski</code> gives L′ = ρVΓ.</p>
+<p>The vortex ψ has no "− ln R" constant, unlike the form in Anderson's lifting-cylinder derivation. Velocities and streamline shapes are unaffected; only the numerical value of ψ on the body differs by a constant (documented in <code>CHECKPOINT.md</code>).</p>
+
+<h3>4.2 Streamline tracing — <code>streamlines.js</code></h3>
+<p><code>Aero.Streamlines.trace(vel, x0, y0, {ds, maxSteps, direction, bounds, stop})</code> integrates dx/ds = V/|V| with fourth-order Runge–Kutta. It needs only a velocity function, so it works for elementary flows and for the panel solution alike (contouring ψ would fail for the panel method, and has a branch-cut jump for sources). It stops at stagnation points, NaN, bounds or when <code>stop(x,y)</code> returns true.</p>
+
+<h3>4.3 Panel methods — <code>panels.js</code>, <code>linalg.js</code></h3>
+<ul>
+  <li><code>Aero.Panels.fromVertices(xs, ys)</code> builds a geometry object: vertices <code>x[], y[]</code> (N+1, the first repeated), panel midpoints <code>xc, yc</code> (control points), lengths <code>s</code>, tangents <code>tx, ty</code>, outward normals <code>nx, ny</code>, <code>contains(x,y)</code> and <code>area</code>. It reverses the vertices if they were counter-clockwise.</li>
+  <li><b>Source panels</b> (<code>solveSource</code>): non-lifting bodies. Not lifting, so it is used for validation on bodies without circulation.</li>
+  <li><b>Hess–Smith</b> (<code>solveHessSmith(geom, {V, alpha})</code>): constant-strength source on each panel plus one common vortex strength; the Kutta condition (the tangential speeds on the two trailing-edge panels cancel, so the flow leaves smoothly) closes the system. <b>This is the default</b> for finite-angle trailing edges.</li>
+  <li><b>Pure vortex panels</b> (<code>solveVortex(geom, {V, alpha, dropRow, allowEven})</code>): constant-strength vortex on each panel, N equations for N unknowns with one equation replaced by the Kutta condition. <b>N must be odd</b>: with even N the system has a hidden (−1)<sup>j</sup> null mode, so the function throws unless you pass <code>allowEven</code>. Used for the cusped Joukowski airfoil.</li>
+  <li>The solvers return <code>{Vt, Cp, Gamma, cl, clp, velocity(x,y), ...}</code>. <code>velocity</code> is the full field (freestream + all panels) at any point.</li>
+</ul>
+
+<h3>4.4 Airfoils — <code>airfoils.js</code></h3>
+<table>
+<tr><th>Function</th><th>Purpose</th></tr>
+<tr><td><code>list()</code></td><td>Presets for menus: <code>[{id, label, note}]</code> (naca0012, naca2412, naca4412, naca23012, flatplate, joukowski-sym).</td></tr>
+<tr><td><code>naca4(code | {m,p,t}, N)</code></td><td>Panelled NACA 4-digit airfoil with cosine spacing. The code is a string like "2412". The object form takes <b>fractions of the chord</b> (m 0–0.15, p 0–&lt;1, t 0–0.4) and is what the custom-airfoil sliders use.</td></tr>
+<tr><td><code>naca5(code, N)</code></td><td>Standard 5-digit lines 210–250 (e.g. "23012"). Reflex lines are not supported.</td></tr>
+<tr><td><code>joukowski(N, {ex, ey})</code></td><td>Joukowski airfoil from a circle through z = 1, with <code>.exact(alpha)</code> returning the exact <code>{cl, Gamma, CpAt(i)}</code>.</td></tr>
+<tr><td><code>analyze({airfoil, alpha, V, N, method})</code></td><td>One call: choose a method, solve, and return everything below. <code>airfoil</code> is a preset id or a geometry object; <code>alpha</code> is in radians.</td></tr>
+<tr><td><code>liftCurve(id, {alphasDeg, N})</code></td><td>A sweep with a least-squares line: slope and zero-lift angle.</td></tr>
+<tr><td><code>thinAirfoilAlphaL0(code)</code>, <code>thinAirfoilDesignCl</code>, <code>thinAirfoilCmC4</code></td><td>Thin-airfoil-theory references, by numerical integration of the camber slope (Anderson Ch. 4, Eq. 4.64 for the moment).</td></tr>
+</table>
+<p><code>analyze()</code> returns:</p>
+<pre><code>{ id, method, N, V, alpha, chord,
+  cl, clGamma, clPressure, Gamma,           // lift (cl = best estimate; both estimates are kept)
+  cn, ca,                                   // pressure-force coefficients normal / parallel to the chord
+  cmC4, cmLE, xcp,                          // moment about c/4 and LE (nose-up +); centre of pressure (null if |cn| &lt; 0.02)
+  x[], y[], upper[], Cp[], Vt[],            // control points, surface flag, Cp, tangential speed
+  minCp {value,x,y}, stagnation {x,y},
+  velocity(x,y), contains(x,y), geom, warnings[] }</code></pre>
+<p><b>Method choice ("auto")</b>: Hess–Smith with N = 160 for finite-angle trailing edges; for geometries flagged <code>cuspedTE</code> (Joukowski) pure vortex panels with odd N (161), with the Kutta equation replacing the row of a panel on the middle of the upper surface (<code>dropRow = ⌊3N/4⌋</code>) and <code>cl</code> taken from the pressure integral.</p>
+<h4>How the moment is computed</h4>
+<p>The pressure force on panel i is <code>−Cp<sub>i</sub> s<sub>i</sub> n<sub>i</sub></code> (per unit dynamic pressure; <code>n</code> is the outward normal). Summing the cross product of the panel-midpoint offset with this force gives the counter-clockwise moment <code>M<sub>z</sub></code> about a reference point; the nose-up coefficient is <code>cm = −M<sub>z</sub>/c²</code>. The reference points are the quarter-chord point <code>x<sub>LE</sub> + 0.25c</code> and the leading edge. The two are related exactly by <code>cm,LE = cm,c/4 − c<sub>n</sub>/4</code>; the test suite checks this to 1e-12. The centre of pressure follows from <code>x<sub>cp</sub> = −cm,LE / c<sub>n</sub></code>.</p>
+
+<h2 id="ui">5. The user interface</h2>
+<h3>5.1 <code>state.js</code></h3>
+<p><code>UI.SPEC</code> describes each element type for the editor: label, factory, the list of fields (key, label, step, <code>deg</code> if stored in radians but shown in degrees) and help text. <code>UI.PRESETS</code> are the example flows. <code>UI.Store</code> holds <code>items</code> and calls listeners on <code>set / add / update / remove</code>, with kind <code>'structure'</code> or <code>'value'</code>. No physics and no drawing here.</p>
+<h3>5.2 <code>viewport.js</code></h3>
+<p>Maps world to pixels with equal x and y scale. <code>px, py, wx, wy, bounds(), panBy, zoomAt, reset, resize</code>. <code>resize()</code> sets the canvas backing store from <code>devicePixelRatio</code>, so all drawing code uses CSS pixels. <code>onChange(kind)</code> notifies the view of a pan or zoom.</p>
+<h3>5.3 <code>flowtools.js</code> (the clever part of the UI)</h3>
+<ul>
+  <li><code>findStagnation(vel, bounds, {avoid})</code>: Newton iterations from a grid of starting points with a finite-difference Jacobian; duplicates are merged. Returns <code>[]</code> for a field that is identically zero.</li>
+  <li><code>findBodies(vel, bounds, {avoid})</code>: from each <i>saddle</i> stagnation point it follows the outgoing dividing streamline, and keeps closed curves: two branches ending at the same other stagnation point (cylinder, Rankine oval), or one branch that loops back to its own start (the teardrop of a strongly lifting cylinder). Open dividing streamlines (the half body) are returned as <code>branches</code> and drawn as outlines.</li>
+  <li><code>evenStreamlines(vel, bounds, {dsep, blocked, sing})</code>: the Jobard–Lefer algorithm: seed a line, then keep seeding new lines at distance <code>dsep</code> from existing ones and stop a line when it comes closer than half that to another. The result is evenly spaced lines that never need a stream function.</li>
+  <li><code>inPolygon(poly, x, y)</code>: ray-casting point-in-polygon test.</li>
+</ul>
+<h3>5.4 <code>flowview.js</code></h3>
+<p><code>FlowView</code> splits work into <code>compute()</code> (expensive: bodies, stagnation points, streamlines in <i>world</i> coordinates, cached) and <code>draw()</code> (cheap). Pan and zoom only redraw the cache and schedule a recompute 120–220 ms later, so dragging stays smooth. Hooks that other classes override or call: <code>hasFlow()</code>, <code>singularities()</code>, <code>isBlocked(x,y)</code> and <code>velocity()</code>.</p>
+<h3>5.5 <code>particles.js</code></h3>
+<p>Each particle is advected with the real local velocity (RK4, sub-stepped so that it moves at most 4 px per sub-step). The display time scale is chosen so that a particle moving at the reference speed crosses 0.2 view widths per "nominal second" at speed ×1. The reference speed is the freestream speed, or the median speed in view when there is no uniform flow. A particle is respawned when it leaves the view, enters a blocked region, comes within 6 px of a singularity, turns NaN, jumps more than 60 px, or exceeds its random lifetime. Trails are the last 14 positions stored in <i>world</i> coordinates and re-projected each frame, so they survive zooming. The count is <code>density × width × height / 10⁴</code>, clamped to 60–4000. Measured cost: about 0.7 ms per frame at 266 particles, 3.3 ms at 1776.</p>
+<h3>5.6 <code>airfoilview.js</code></h3>
+<p><code>AirfoilView extends FlowView</code>. It replaces the velocity with the panel solution and overrides <code>hasFlow</code>, <code>singularities</code>, <code>isBlocked</code>, <code>compute</code> and <code>draw</code>, so streamlines and particles are inherited unchanged.</p>
+<ul>
+  <li><b>Surface gap.</b> <code>isBlocked</code> is true inside the airfoil <i>and</i> within <code>SURFACE_GAP = 0.004</code> chord of the surface, because the panel velocity is unreliable within ~1e-5 chord of a panel junction. This is the single most important rule when adding new airfoil visuals.</li>
+  <li><b>Reference frames.</b> The solution is always computed with the airfoil fixed. In "wind" mode, <code>toWind(x,y)</code> rotates a body point by −α about (0.25, 0) and <code>toBody</code> is its inverse; <code>velocity()</code>, <code>isBlocked</code>, the drawing, the stagnation marker, the readout and the particles all pass through those two methods. A rotation changes no speed, Cp, cl or cm, and a test checks this to 1e-12.</li>
+  <li><b>Cp colouring.</b> <code>cpRGB(cp)</code> is the diverging scale: Cp ≤ −1.5 blue, 0 white, 1 red. The surface outline and the optional heat map both use it. The heat map samples Cp on a 6-px grid into an offscreen canvas and is cached in world coordinates.</li>
+  <li><code>drawCpPlot(canvas, result, {exact})</code> draws −Cp against x/c. Tick spacing is the smallest of 0.25, 0.5, 1, 2, 5, 10, 20, 50, 100 that keeps labels 16 px apart.</li>
+</ul>
+<h3>5.7 <code>app.js</code>, <code>airfoilapp.js</code></h3>
+<p>These are the "wiring" files: they create the views, bind every checkbox and slider, build the editor cards (<code>app.js</code>) and the results box (<code>airfoilapp.js</code>), and switch tabs. Only the visible tab animates. They are the right place to add a control.</p>
+<h3>5.8 <code>saveload.js</code></h3>
+<p>See section 9.6 for the format. <code>UI.IO.parse(text)</code> returns <code>{ok:true, data}</code> or <code>{ok:false, error}</code>. It treats the file as hostile: it never evaluates anything, copies only the known fields after a type and range check, caps the number of elements, rejects NaN/null/huge numbers and unknown types, and ignores extra fields.</p>
+
+<h2 id="data">6. Data flow</h2>
+<pre><code>Build a flow:
+  edit card / drag marker -> Store.update -> FlowView.scheduleCompute -> compute()
+       compute(): findBodies, findStagnation, evenStreamlines  (all call Aero.Flow.velocity)
+       draw():    grid, bodies, streamlines, stagnation points, markers
+  Particles.update(): advects with Aero.Flow.velocity each animation frame
+
+Airfoils:
+  change airfoil / alpha / shape / frame -> AirfoilView.set -> solve():
+       Aero.Airfoils.analyze() -> result (panel solution)
+       -> compute(): evenStreamlines using result.velocity, blocked by isBlocked()
+       -> showResults(): results text + Cp plot
+  Particles.update(): advects with the same velocity function
+
+Save: state -> UI.IO.*ToJSON -> Blob download      Load: File -> UI.IO.parse -> apply* -> same path as an edit</code></pre>
+
+<h2 id="num">7. Numerical notes (measured, not assumed)</h2>
+<table>
+<tr><th>Topic</th><th>What we measured / decided</th></tr>
+<tr><td>Accuracy of the lift</td><td>Doubling N from 160 changes cl by 0.07–0.19 % for the NACA presets and the plate; 0.002 % for the Joukowski. At 5°: cl = 0.605 (0012), 0.864 (2412), 1.121 (4412), 0.747 (23012), 0.559 (plate), 0.593 (Joukowski, exact 0.5928).</td></tr>
+<tr><td>Lift slope</td><td>1.10 × 2π for the 12 %-thick sections, 1.02 × 2π for the plate (expected 1 + 0.77 t/c).</td></tr>
+<tr><td>Zero-lift angle</td><td>2412: −2.15° (thin theory −2.08°); 4412: −4.30° (−4.15°); 23012: −1.17° (−1.09°).</td></tr>
+<tr><td>Why two methods</td><td>For a cusped trailing edge Hess–Smith has 2.9 % lift error at N = 160 (order about 0.7 in N, and it depends on which panel pair carries the Kutta condition). Odd-N vortex panels have 8e-5. The cusped section is therefore routed to vortex panels. Dropping the leading-edge row for the Kutta condition gave bad Cp (error 3.4) for a cambered Joukowski, so the dropped row is on the upper surface at ¾ of the panel list.</td></tr>
+<tr><td>Cp near the trailing edge</td><td>A few percent error on the last panels; lift is unaffected. A cambered Joukowski shows an odd/even Cp ripple near the leading edge, so it is not offered as a preset.</td></tr>
+<tr><td><code>velocity()</code> near a panel junction</td><td>Unreliable within ~1e-5 chord (a logarithmic singularity): |V|/V<sub>∞</sub> = 1.6 at a stagnation point 1e-5 chord outside the surface, 0.04 at 1e-4 chord. Hence <code>SURFACE_GAP</code>.</td></tr>
+<tr><td>Pitching moment</td><td>The panel cm,c/4 is within 0.007 of thin theory for the 2412 (−0.058 vs −0.053), 4412 (−0.113 vs −0.106) and 23012 (−0.014 vs −0.013); it is nearly independent of α. A 12 %-thick symmetric section has a small <i>negative</i> cm,c/4 growing with α (−0.0065 at 5°, −0.013 at 10°; the value is converged in N: −0.0062, −0.0065, −0.0066 for N = 80, 160, 320). That is a thickness effect, and for the Joukowski the same integration of the <i>exact</i> Cp agrees with the panel result to 0.001. So it is not a panel artefact, but note that thin-airfoil theory predicts exactly 0 there.</td></tr>
+<tr><td>Singularities</td><td>Elementary flows return NaN within 1e-9 of a centre. Everything that samples the field must skip NaN and keep away from centres.</td></tr>
+<tr><td>Flat plate</td><td>It is a 2 %-thick NACA-type section; a true zero-thickness plate cannot be panelled. Its suction peak is Cp ≈ −30 at 5°.</td></tr>
+</table>
+
+<h2 id="tests">8. Testing</h2>
+<p>Open any harness page and the banner reports pass/fail; each group of tests is a collapsible table listing the test, the expected value, the actual value and the textbook reference. Currently:</p>
+<table>
+<tr><th>Page</th><th>Tests</th><th>Covers</th></tr>
+<tr><td><code>index.html</code></td><td>81</td><td>Elementary flows against closed forms, cylinder Cp, symmetry, superposition.</td></tr>
+<tr><td><code>stage2.html</code></td><td>166 (85 new + 81 regression)</td><td>Rankine oval, lifting cylinder, Kutta–Joukowski.</td></tr>
+<tr><td><code>stage3a.html</code></td><td>48</td><td>Source panels, convergence tables.</td></tr>
+<tr><td><code>stage3b.html</code></td><td>68</td><td>Hess–Smith and vortex panels, Kutta condition, Karman–Trefftz reference.</td></tr>
+<tr><td><code>stage3c.html</code></td><td>83</td><td>NACA geometry, thin-airfoil theory, Joukowski exact solution, <code>analyze()</code>.</td></tr>
+<tr><td><code>stage4tests.html</code></td><td>75</td><td>Stagnation points, closed bodies, streamline spacing, particle advection, airfoil view, frames, custom NACA, Cp axis, moments, JSON save/load.</td></tr>
+</table>
+<p>A test is one line: <code>add(group, name, reference, pass, expected, actual)</code>, or <code>near(group, name, reference, actual, expected, tolerance)</code> for a number. Tests return data and never touch the DOM, except the view tests, which create off-screen canvases.</p>
+<h3>Practice used during development</h3>
+<ul>
+  <li><b>Compare against an independent answer</b> (a closed form, an exact conformal-mapping solution, or an identity such as <code>cm,LE = cm,c/4 − c<sub>n</sub>/4</code>).</li>
+  <li><b>Print convergence tables</b> instead of trusting one resolution.</li>
+  <li><b>Mutation checks</b>: deliberately introduce a bug (flip a sign, drop a term), confirm that some test fails, restore the file. A test that cannot fail is not a test. Several of our own early test expectations were wrong and were corrected only because a measurement contradicted them, so when a new test fails, check the test as well as the code.</li>
+</ul>
+<h3>Adding a test</h3>
+<p>Append a block to <code>js/test/stage4-tests.js</code> inside <code>Aero.runStage4Tests</code> before <code>return results</code>, using a new group label. If it needs a new source file, add its <code>&lt;script&gt;</code> tag to <code>stage4tests.html</code>.</p>
+
+<h2 id="modify">9. How to modify the code</h2>
+<h3>9.1 Add a new airfoil preset</h3>
+<p>In <code>airfoils.js</code> append to <code>PRESETS</code> (just above <code>DEFAULT_N</code>):</p>
+<pre><code>{ id: 'naca2415', label: 'NACA 2415', note: '2% camber, 15% thick',
+  build: (N) =&gt; naca4('2415', N), code: '2415' },</code></pre>
+<p>It appears in the Airfoils menu automatically. In <code>airfoilview.js</code> the thin-airfoil comparison finds the code from the id (<code>'naca' + code</code>); keep that naming, or extend <code>thinAirfoilCl</code> and <code>thinAirfoilCm</code>. For a section with a cusped trailing edge set <code>g.cuspedTE = true</code> on the geometry so that <code>analyze</code> uses odd-N vortex panels. Run <code>stage3c.html</code> and <code>stage4tests.html</code> afterwards; the "every preset solves at −12° and 15°" test covers the new entry.</p>
+<h3>9.2 Add a new flow-element type (example: a Rankine vortex with a core)</h3>
+<ol>
+  <li><code>elementary.js</code>: add an entry to <code>Elementary</code> with <code>psi(p,x,y)</code> and <code>velocity(p,x,y)</code>, and a constructor <code>Aero.rankineVortex = ({gamma, core, x0, y0}) =&gt; ({type:'rankineVortex', ...})</code>. <code>Aero.Flow</code> dispatches on <code>type</code>, so nothing else changes there.</li>
+  <li><code>state.js</code>: add a <code>SPEC.rankineVortex</code> (label, <code>make</code>, <code>fields</code>, <code>help</code>). The sidebar list, the editor card, the "+" button and the JSON save/load all read <code>SPEC</code>, so they follow automatically.</li>
+  <li><code>flowview.js</code>, <code>_marker()</code>: draw a marker (otherwise it is a coloured dot with the default style) and add a colour in <code>COLORS</code> and a <code>.dot.rankineVortex</code> rule in <code>app.html</code>.</li>
+  <li>An element with an <code>x0</code> field is treated as a singular point: streamlines and particles avoid it and it can be dragged. Remove <code>x0</code> if yours has no centre.</li>
+  <li>Add tests in <code>stage1-tests.js</code> (velocity, ψ derivative consistency, circulation) before using it.</li>
+</ol>
+<h3>9.3 Change appearance and defaults</h3>
+<table>
+<tr><th>To change</th><th>Edit</th></tr>
+<tr><td>Colours of the flow view</td><td><code>COLORS</code> at the top of <code>flowview.js</code>; Cp scale: <code>cpRGB</code> in <code>airfoilview.js</code>; speed colours: <code>Particles.speedColor</code>.</td></tr>
+<tr><td>Default particle density / count limits</td><td><code>opt.density</code> and <code>wantedCount()</code> in <code>particles.js</code>; the slider range in <code>app.html</code>.</td></tr>
+<tr><td>Trail length</td><td><code>K</code> at the top of <code>particles.js</code>.</td></tr>
+<tr><td>Panel count</td><td><code>DEFAULT_N</code> in <code>airfoils.js</code> (160; vortex method adds one to stay odd). Larger N is slower: the solve is O(N³) and the velocity is O(N) per call.</td></tr>
+<tr><td>Surface gap</td><td><code>SURFACE_GAP</code> in <code>airfoilview.js</code>. Do not go below about 0.002 without re-checking Cp near the leading edge.</td></tr>
+<tr><td>Slider ranges</td><td>The custom-NACA sliders are in <code>app.html</code> (<code>afM</code>, <code>afP</code>, <code>afT</code>); the validation limits are in <code>airfoils.js</code> (<code>parse</code>) and <code>saveload.js</code>. Change all three together.</td></tr>
+<tr><td>Home view of each tab</td><td>Last lines of <code>app.js</code> (<code>resize</code>) and <code>airfoilapp.js</code> (<code>resizeAir</code>).</td></tr>
+<tr><td>Quarter-chord pivot of the wind frame</td><td><code>0.25</code> in <code>toWind</code> / <code>toBody</code>.</td></tr>
+</table>
+<h3>9.4 Add a new quantity to the results</h3>
+<ol>
+  <li>Compute it in <code>analyze()</code> (physics) and add it to the returned object and its comment block.</li>
+  <li>Add a test comparing it with a known value (stage3c or stage4).</li>
+  <li>Add a <code>pad('label', value)</code> line in <code>showResults()</code> in <code>airfoilapp.js</code>.</li>
+</ol>
+<h3>9.5 Add a control</h3>
+<p>Add the HTML in the right sidebar of <code>app.html</code>, then bind it in <code>app.js</code> (flow tab) or <code>airfoilapp.js</code> (airfoil tab). For a drawing option, store it in <code>view.opt</code>, read it in <code>draw()</code>/<code>compute()</code>, and call <code>view.scheduleCompute(0)</code> from the handler. If it should be saved, add its key to <code>FLOW_OPTS</code> or <code>AIR_OPTS</code> in <code>saveload.js</code> and to the matching checkbox map in <code>app.js</code>/<code>airfoilapp.js</code>.</p>
+<h3 id="fmt">9.6 The JSON file format</h3>
+<pre><code>{ "format": "aero-lab", "version": 1, "tab": "flow",
+  "elements": [ {"type":"uniform","V":1,"alpha":0},
+                {"type":"doublet","kappa":6.283,"x0":0,"y0":0},
+                {"type":"vortex","gamma":6.283,"x0":0,"y0":0} ],
+  "view": {"cx":0,"cy":0,"scale":110},
+  "options": {"hideInterior":true,"showStag":true,"arrows":true,"showLines":true,"spacingPx":18} }
+
+{ "format": "aero-lab", "version": 1, "tab": "airfoil",
+  "airfoil": "naca4-custom", "alphaDeg": 7,
+  "custom": {"m":0.04,"p":0.4,"t":0.12}, "frame": "wind",
+  "view": {...}, "options": {"showLines":true,"showStag":true,"arrows":true,"cpSurface":true,"heat":false,"spacingPx":18} }</code></pre>
+<p>Angles in the flow file are in <b>radians</b> (they are the physics values); <code>alphaDeg</code> in the airfoil file is in degrees. If you change the format incompatibly, increase <code>VERSION</code> in <code>saveload.js</code>; the parser then refuses old files with a clear message. Instructors can pre-build a starting flow, save it, and hand the file to students.</p>
+<h3>9.7 Add a new tab</h3>
+<ol>
+  <li>In <code>app.html</code>: a nav button, a <code>&lt;main id="tabX" hidden&gt;</code> with its own sidebar and a pair of canvases (<code>flowX</code>, <code>animX</code>).</li>
+  <li>Create a view class extending <code>FlowView</code> (follow <code>airfoilview.js</code>) and a wiring file loaded last.</li>
+  <li>Extend <code>showTab()</code> in <code>airfoilapp.js</code> to stop the other views' animation and to resize the new canvas when it becomes visible. (A hidden canvas has size 0, so every tab must call <code>resize()</code> on show.)</li>
+</ol>
+
+<h2 id="teach">10. Teaching notes</h2>
+<h3>Suggested use</h3>
+<ul>
+  <li><b>Chapter 3 lab</b> (about 50 min): students do the Student Guide exercises 1–3 and hand in saved <code>flow-*.json</code> files for their own designs (for example "a body with 2:1 fineness ratio" built from a source and sink).</li>
+  <li><b>Chapter 4 lab</b>: exercises 4–6. Have them plot cl(α) and cm,c/4(α) for three cambers, from the numbers shown, and compare with the thin-airfoil formulas.</li>
+  <li><b>Discussion starters</b>: Why does the app show no drag? Why does lift keep growing past 15°? What does it mean that the centre of pressure moves while the aerodynamic centre does not?</li>
+</ul>
+<h3>Reference answers for the Student Guide</h3>
+<table>
+<tr><th>Item</th><th>Value from the app</th></tr>
+<tr><td>Cylinder, Cp at (0,1)</td><td>−3.000 (analytic −3). Stagnation points (±1, 0).</td></tr>
+<tr><td>Lifting cylinder, Γ = 2π</td><td>Stagnation points (±0.866, −0.5). They merge at Γ = 4π ≈ 12.57. For Γ = 14 the outer one is at y = −1.605 and an inner one at y = −0.623.</td></tr>
+<tr><td>Rankine oval Λ = 3, a = 1</td><td>Stagnation points ±1.3982.</td></tr>
+<tr><td>Half body Λ = 3</td><td>Stagnation point −0.4775.</td></tr>
+<tr><td>NACA 0012 at 5°</td><td>cl 0.605; cm,c/4 −0.0065; min Cp −2.06 at x/c 0.008.</td></tr>
+<tr><td>NACA 2412</td><td>α<sub>L=0</sub> −2.15°; cm,c/4 −0.058 (thin −0.053).</td></tr>
+<tr><td>NACA 4412</td><td>α<sub>L=0</sub> −4.30°; cm,c/4 −0.113 (thin −0.106); at 6°: cl 1.23, centre of pressure ≈ 0.35c.</td></tr>
+</table>
+<p>The thin-airfoil comparison deliberately does not agree exactly: the difference is the effect of thickness, which is a useful talking point.</p>
+
+<h2 id="trouble">11. Troubleshooting for the developer</h2>
+<table>
+<tr><th>Symptom</th><th>Likely cause</th></tr>
+<tr><td>"UI.FlowView is not a constructor" or "X is not defined"</td><td>A script failed to load or is in the wrong order. Open the console for the first red error. A syntax error in one file stops that whole file.</td></tr>
+<tr><td>Everything blank after an edit</td><td>The browser cached an old script: hard-reload (Ctrl/Cmd-Shift-R) or add <code>?v=2</code> to the URL.</td></tr>
+<tr><td>Test page says "running…" forever</td><td>An exception inside the test function. The console shows it. The most common cause is a test page that does not load a new script you depend on.</td></tr>
+<tr><td>Airfoil result is garbage or throws</td><td>The geometry must be clockwise from the trailing edge with chord 1. <code>solveVortex</code> throws for even N. <code>fromVertices</code> rejects zero-length panels.</td></tr>
+<tr><td>Streamlines pass through the airfoil</td><td><code>isBlocked</code> is not being used, or the frame transform is skipped in a new method. Always go through <code>toBody</code>.</td></tr>
+<tr><td>Download does not start</td><td>Some embedded browsers (and some privacy settings) block programmatic downloads. In a normal tab it works. As a fallback, call <code>JSON.stringify(Aero.UI.IO.flowToJSON(__app.store.items, __app.view))</code> in the console.</td></tr>
+<tr><td>Slow on a weak machine</td><td>Lower the default density, raise the default streamline spacing, keep the heat map off, or reduce <code>DEFAULT_N</code> to 100.</td></tr>
+</table>
+<p>Handy console objects: <code>__app.store</code>, <code>__app.view</code> (flow tab); <code>__air</code> (the airfoil view; <code>__air.res</code> is the current analysis); <code>Aero.Airfoils.analyze({airfoil:'naca4412', alpha: Aero.deg(5)})</code> works anywhere the physics files are loaded.</p>
+
+<h2 id="limits">12. Limits and things deliberately not done</h2>
+<ul>
+  <li>Inviscid and incompressible: no drag, no stall, no boundary layer, no compressibility correction.</li>
+  <li><b>Not implemented by decision</b>: multi-element airfoils, Anderson page numbers in the reference tables (section titles only), touch pinch-zoom.</li>
+  <li>The NACA 5-digit family covers only lines 210–250. A cambered Joukowski works through the API but is not a preset (Cp ripple).</li>
+  <li>The app has been tested in the Chromium-based in-app browser; run the harness pages on the browsers your students use before the first lab (the code uses only long-standing canvas and file APIs).</li>
+  <li>Accuracy statements in this manual are measured values for the default settings; they are not guarantees for other panel counts or extreme shapes (thickness above about 25 %, camber above 9.5 %).</li>
+</ul>
+<p style="margin-top:3em;color:#777">Back to the <a href="app.html">app</a> · <a href="manual-student.html">Student Guide</a></p>
+</body>
+</html>

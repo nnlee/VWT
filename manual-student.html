@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>2D Aerodynamics Lab — Student Guide</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  body { font: 16px/1.55 system-ui, sans-serif; max-width: 860px; margin: 0 auto; padding: 1em 1.2em 4em; color: #222; }
+  h1 { font-size: 1.8em; margin-bottom: .2em; } h2 { margin-top: 2em; border-bottom: 2px solid #1f3a5f; padding-bottom: .1em; color: #1f3a5f; }
+  h3 { margin-top: 1.4em; } code, kbd { background: #eef1f5; padding: 0 .3em; border-radius: 3px; font-size: .92em; }
+  .box { border-left: 4px solid #1f3a5f; background: #f1f5fa; padding: .5em 1em; margin: 1em 0; }
+  .warn { border-color: #c77700; background: #fff5e4; }
+  table { border-collapse: collapse; margin: 1em 0; width: 100%; font-size: .93em; } th, td { border: 1px solid #ccc; padding: 4px 8px; text-align: left; vertical-align: top; } th { background: #eef1f5; }
+  nav.toc { background: #f6f6f6; padding: .6em 1.2em; border-radius: 6px; } nav.toc a { margin-right: 1em; white-space: nowrap; }
+  .ex { border: 1px solid #ccc; border-radius: 6px; padding: .2em 1em .6em; margin: 1.2em 0; } .ex h3 { margin-top: .6em; }
+</style>
+</head>
+<body>
+<h1>2D Aerodynamics Lab — Student Guide</h1>
+<p>An interactive lab for the potential-flow chapters of Anderson's <i>Fundamentals of Aerodynamics</i>. You build flows out of the elementary flows of Chapter 3 and watch the streamlines, stagnation points and pressures respond. Then you analyse real airfoil shapes with a panel method and see lift, pitching moment and the pressure distribution. Nothing here needs installing: open <code>app.html</code> in Chrome, Firefox, Edge or Safari.</p>
+
+<nav class="toc"><a href="#tour">Quick tour</a><a href="#flow">Build a flow</a><a href="#airfoil">Airfoils</a><a href="#save">Save / load</a><a href="#exercises">Exercises</a><a href="#limits">What the model leaves out</a><a href="#faq">Troubleshooting</a><a href="#gloss">Glossary</a></nav>
+
+<h2 id="tour">1. Quick tour</h2>
+<p>The bar at the top has two tabs.</p>
+<ul>
+  <li><b>Build a flow</b> – start from an example (a cylinder, say) or an empty plane, and add a uniform stream, sources and sinks, vortices and doublets. Drag them around and tune their strengths.</li>
+  <li><b>Airfoils</b> – pick an airfoil, set the angle of attack, and see the flow, the lift and moment coefficients and the pressure coefficient plot.</li>
+</ul>
+<p>Both tabs share these ideas:</p>
+<ul>
+  <li><b>Pan</b> by dragging the background, <b>zoom</b> with the mouse wheel, <b>reset</b> by double-clicking the background.</li>
+  <li>The thin blue lines are <b>streamlines</b>. The small moving trails are <b>particles</b> carried by the real local velocity, so you can see the flow speed up. Blue = slow, red = fast (relative to the freestream).</li>
+  <li>The red dots mark <b>stagnation points</b>, where the speed is zero.</li>
+  <li>Move the mouse over the flow and the <b>Under the cursor</b> box gives you the position, velocity components, speed and pressure coefficient there.</li>
+</ul>
+
+<h2 id="flow">2. The "Build a flow" tab</h2>
+<h3>Starting points</h3>
+<p>The <b>Start from an example</b> menu loads: Empty, Uniform stream, Cylinder (non-lifting), Lifting cylinder, Rankine oval, Half body, Source + sink pair, and Free vortex. The note under the menu says what to expect.</p>
+
+<h3>The four building blocks</h3>
+<table>
+<tr><th>Element</th><th>You set</th><th>Meaning (Anderson's conventions)</th></tr>
+<tr><td>Uniform flow</td><td>speed V<sub>∞</sub>, angle α</td><td>Parallel flow. Several uniform flows add as vectors.</td></tr>
+<tr><td>Source / sink</td><td>strength Λ, position</td><td>Λ &gt; 0 pushes fluid out (source). Λ &lt; 0 pulls it in (sink). Speed <code>Λ/(2πr)</code>.</td></tr>
+<tr><td>Vortex</td><td>circulation Γ, position</td><td><b>Γ &gt; 0 is clockwise</b> (this is Anderson's sign, opposite to many other books). Speed <code>Γ/(2πr)</code>. A positive Γ added to a flow going left-to-right gives positive lift.</td></tr>
+<tr><td>Doublet</td><td>strength κ, position</td><td>A source and sink pushed together. For κ &gt; 0 its axis points in the +x direction. Uniform flow + doublet = flow over a cylinder of radius <code>R = √(κ/(2πV<sub>∞</sub>))</code>.</td></tr>
+</table>
+
+<h3>Editing</h3>
+<ul>
+  <li><b>Add</b> an element with the <b>+</b> buttons under <i>Flow elements</i>. <b>Edit</b> (or a click on its marker) opens a small panel in the top-right corner of the canvas. Several panels can stay open at once, so you can, for example, put a vortex on top of a doublet and sweep the vortex strength while watching the flow.</li>
+  <li>In a panel, type a number, move the slider, or <b>scroll the mouse wheel over the number</b> to step it (hold <kbd>Shift</kbd> for ten times finer steps). Every change is live.</li>
+  <li><b>Drag a marker</b> on the canvas to move it. Hold <kbd>Shift</kbd> to snap to 0.1. The <i>Position ▸</i> link in a panel shows exact coordinates.</li>
+  <li><b>Reset</b> in a panel returns the element to the values it had when you opened the panel. <b>Delete</b> removes it. ✕ just closes the panel.</li>
+</ul>
+
+<h3>Display options</h3>
+<ul>
+  <li><b>Show streamlines</b>, <b>Flow-direction arrows</b>, <b>Mark stagnation points</b> and the <b>Streamline spacing</b> slider.</li>
+  <li><b>Hide streamlines inside closed bodies</b>. When the flow contains a closed dividing streamline (a cylinder, an oval) the app fills that body in grey. Turn this off to see the "fake" flow inside it, which is mathematically there but not physical.</li>
+  <li><b>Animation</b>: Pause/Play, speed (×0.1 to ×3.2), density, and the colour-by-speed switch. Speed ×1 means a particle moving at the freestream speed crosses a fifth of the window per second. If you have asked your computer to reduce motion, the animation starts paused.</li>
+</ul>
+
+<div class="box"><b>A body appears by itself.</b> You never draw the cylinder or oval. It is the region enclosed by the dividing streamline that starts and ends at stagnation points. That is exactly the superposition idea of Anderson Chapter 3.</div>
+
+<h2 id="airfoil">3. The "Airfoils" tab</h2>
+<h3>Choosing an airfoil</h3>
+<p>The menu offers NACA 0012, 2412, 4412 and 23012, a thin flat plate (a 2 % thick NACA section; a true zero-thickness plate cannot be analysed), a symmetric Joukowski airfoil, and <b>NACA 4-digit (custom…)</b>.</p>
+<p>With the custom option you get three sliders:</p>
+<ul>
+  <li><b>Camber m</b> – maximum camber, % of chord (0 gives a symmetric section).</li>
+  <li><b>Position p</b> – where along the chord the maximum camber sits, % of chord (unused when m = 0).</li>
+  <li><b>Thickness t</b> – maximum thickness, % of chord.</li>
+</ul>
+<p>When the numbers happen to be whole, the note names the standard airfoil (for example "NACA 4412"). The first digit is m, the second is p in tenths, the last two are t.</p>
+
+<h3>Angle of attack and reference frame</h3>
+<p>Set α with the slider or number box (scroll the wheel over the number to step by 0.5°). You can look at the same flow in two ways:</p>
+<ul>
+  <li><b>Airfoil fixed, freestream tilted</b> – the airfoil sits on the x-axis and the incoming flow comes in at angle α. This is the frame the equations use.</li>
+  <li><b>Freestream horizontal, airfoil rotated</b> – the flow is horizontal and the airfoil pitches nose-up by α about its quarter-chord point, as in a wind tunnel.</li>
+</ul>
+<p>It is the same physics: only the picture is rotated. Speeds, Cp, lift and moment do not change when you switch.</p>
+
+<h3>The results box</h3>
+<p>Everything is per unit span and non-dimensional (V<sub>∞</sub> = 1, chord c = 1).</p>
+<table>
+<tr><th>Line</th><th>What it is</th></tr>
+<tr><td>cl (panel method)</td><td>Lift coefficient from the panel solution.</td></tr>
+<tr><td>cl (thin airfoil)</td><td><code>2π(α − α<sub>L=0</sub>)</code>, Anderson Chapter 4. Compare it with the panel value: the real, thick airfoil lifts a little more than the thin-airfoil prediction.</td></tr>
+<tr><td>cl (exact)</td><td>Only for the Joukowski airfoil, which has a closed-form solution. Shows the error of the panel method (it is tiny).</td></tr>
+<tr><td>cm,c/4 (panel)</td><td>Pitching-moment coefficient about the quarter-chord point, found by integrating the pressure over the surface. <b>Positive = nose up.</b></td></tr>
+<tr><td>cm,c/4 (thin)</td><td>Thin-airfoil value <code>(π/4)(A<sub>2</sub> − A<sub>1</sub>)</code>, Anderson Eq. 4.64. It does not depend on α. It is zero for a symmetric section.</td></tr>
+<tr><td>cm,LE</td><td>Moment about the leading edge. Always <code>cm,LE = cm,c/4 − cl/4</code> (for small α).</td></tr>
+<tr><td>centre of pressure</td><td>The point (as a fraction of chord behind the leading edge) where the total pressure force would act, <code>x<sub>cp</sub> = −cm,LE / c<sub>n</sub></code>. It is shown as "–" when there is almost no lift, because it runs off to infinity.</td></tr>
+<tr><td>Γ/(V<sub>∞</sub>c)</td><td>Circulation, equal to cl/2 (Kutta–Joukowski).</td></tr>
+<tr><td>min Cp</td><td>The most negative pressure coefficient and where it occurs (the suction peak).</td></tr>
+<tr><td>stagnation point</td><td>Where the flow splits at the front of the airfoil.</td></tr>
+<tr><td>method</td><td>Which panel scheme was used and how many panels.</td></tr>
+</table>
+
+<h3>The Cp plot</h3>
+<p>The plot shows <b>−Cp</b> against x/c, so suction (negative Cp) is <i>up</i>, as in most textbooks. The upper surface is blue, the lower surface is orange, and the red dot is the front stagnation point where Cp = 1. The area between the curves is the lift. For the Joukowski airfoil you can switch on <b>Overlay exact solution</b> and see the dashed exact curve lie on top of the panel result.</p>
+
+<h3>Colour views</h3>
+<ul>
+  <li><b>Colour the surface by Cp</b> – the outline is blue where there is suction, white near Cp = 0 and red near stagnation.</li>
+  <li><b>Cp heat map</b> – shades the whole field. A legend appears at the bottom-left of the canvas.</li>
+</ul>
+
+<div class="box warn"><b>Streamlines stop just short of the surface.</b> The streamlines and particles are kept about 0.004 chord away from the airfoil (a pixel or two). The panel method is least accurate right on the surface, so the app does not draw flow there. It is not a bug.</div>
+
+<h2 id="save">4. Saving and loading your work</h2>
+<p>Each tab has a <b>Save / load</b> section.</p>
+<ul>
+  <li><b>Save to file</b> downloads a small <code>.json</code> file (<code>flow-DATE.json</code> or <code>airfoil-DATE.json</code>). It records the elements and their strengths (or the airfoil, angle, custom shape and frame), the view and your display options.</li>
+  <li><b>Load file…</b> reads such a file back. It works from either tab and switches to the right one. If a file is not valid you get a plain message saying what is wrong, and nothing changes.</li>
+</ul>
+<p>Files are plain text, so you can attach one to a lab report or email it to your instructor. Only load files from people you trust to be sending you lab files; the app checks everything it reads, but it is good practice anyway.</p>
+
+<h2 id="exercises">5. Guided exercises</h2>
+<p>The numbers below are what the app produces, so you can check that you are on the right track. Use the hover readout to read values.</p>
+
+<div class="ex"><h3>Exercise 1 – Flow over a cylinder (Anderson Ch. 3)</h3>
+<ol>
+  <li>Load <i>Cylinder (non-lifting)</i>. Mark the stagnation points: they should be at (±1, 0).</li>
+  <li>Hover the cursor at the top of the cylinder, (0, 1). The speed should be 2 and <b>Cp = −3.0</b>, which agrees with <code>Cp = 1 − 4 sin²θ</code> at θ = 90°.</li>
+  <li>Open the doublet's panel and change κ. Why does the cylinder grow? (<code>R = √(κ/(2πV<sub>∞</sub>))</code>.)</li>
+</ol></div>
+
+<div class="ex"><h3>Exercise 2 – Adding circulation</h3>
+<ol>
+  <li>Load <i>Lifting cylinder</i> (Γ = 2π). The stagnation points are no longer at the sides: they have moved down. Anderson gives <code>sin θ = −Γ/(4πV<sub>∞</sub>R)</code>. Check: Γ = 2π gives y = −0.5.</li>
+  <li>Open the vortex panel and scroll Γ upward. At <code>Γ = 4πV<sub>∞</sub>R ≈ 12.57</code> the two stagnation points meet at the bottom of the cylinder, (0, −1).</li>
+  <li>Keep increasing Γ. The stagnation point leaves the cylinder and a teardrop-shaped body appears.</li>
+  <li>Which side has the faster particles? What does that say about the pressure on top versus the bottom? Compare with the Kutta–Joukowski lift <code>L′ = ρV<sub>∞</sub>Γ</code>.</li>
+</ol></div>
+
+<div class="ex"><h3>Exercise 3 – Making a body from a source and sink</h3>
+<ol>
+  <li>Load <i>Rankine oval</i> (Λ = 3, a = 1). The stagnation points are at x = ±1.398.</li>
+  <li>Increase Λ. The oval gets fatter. Decrease it to zero: what is left?</li>
+  <li>Load <i>Half body</i>. There is one stagnation point at x = −Λ/(2πV<sub>∞</sub>) = −0.477 and the body is open at the downstream end.</li>
+</ol></div>
+
+<div class="ex"><h3>Exercise 4 – Lift slope and zero-lift angle (Anderson Ch. 4)</h3>
+<ol>
+  <li>On the <b>Airfoils</b> tab select NACA 0012. Record cl at α = 0°, 2°, 4°, 6°, 8°. The values lie on a straight line through the origin. Expected: cl = 0.605 at 5°, i.e. a slope of about 0.12 per degree, which is 1.10 × 2π per radian. Thin-airfoil theory says exactly 2π. Why is the real airfoil a bit higher?</li>
+  <li>Select NACA 2412 and find the angle at which cl = 0. You should get about <b>−2.1°</b>. For the 4412 it is about <b>−4.3°</b>. How does camber change the zero-lift angle?</li>
+</ol></div>
+
+<div class="ex"><h3>Exercise 5 – Pitching moment and the aerodynamic centre</h3>
+<ol>
+  <li>For NACA 0012, watch <b>cm,c/4</b> as you change α. It stays close to zero (it is −0.006 at 5°): the moment about the quarter chord is nearly independent of α. That point is the <b>aerodynamic centre</b>.</li>
+  <li>For NACA 2412 the moment is negative (about −0.058, nose down) and barely changes with α. Compare it with the thin-airfoil value, −0.053.</li>
+  <li>Watch the <b>centre of pressure</b>. As α decreases towards zero lift it moves a long way aft, and then it disappears. The aerodynamic centre does not move. That is why the aerodynamic centre is the more useful reference point.</li>
+</ol></div>
+
+<div class="ex"><h3>Exercise 6 – Design your own NACA airfoil</h3>
+<ol>
+  <li>Choose <i>NACA 4-digit (custom)</i>. Set camber 0 %, and vary thickness from 6 % to 24 %. How does the suction peak (min Cp) and the lift slope change?</li>
+  <li>Now keep thickness 12 % and raise the camber from 0 to 6 %. Record the zero-lift angle and cm,c/4 for each camber. Plot them.</li>
+  <li>Move the position of maximum camber from 20 % to 60 % of chord. What happens to cm,c/4?</li>
+</ol></div>
+
+<div class="ex"><h3>Exercise 7 – A flat plate at high angle of attack</h3>
+<ol>
+  <li>Select <i>Thin flat plate</i> and increase α to 15°. Look at the Cp plot: the suction peak at the leading edge is huge (about −30 at 5°, and it grows with α).</li>
+  <li>Real plates and airfoils stall long before this. Read the warnings under the results box and say in a sentence why potential flow cannot show stall.</li>
+</ol></div>
+
+<div class="ex"><h3>Exercise 8 – Frames of reference</h3>
+<ol>
+  <li>Pick any airfoil at 8°. Note cl, cm,c/4 and min Cp. Switch the reference frame. The picture rotates but the numbers do not. Why is that expected?</li>
+</ol></div>
+
+<h2 id="limits">6. What the model leaves out</h2>
+<div class="box warn">
+<ul>
+  <li><b>Inviscid, incompressible, steady and two-dimensional.</b> There is no boundary layer, so <b>no stall and no drag</b> (d'Alembert's paradox). Lift is realistic only well below stall, roughly |α| &lt; 10°.</li>
+  <li>The Cp very near the trailing edge is only accurate to a few percent. Lift is not affected.</li>
+  <li>The airfoil is analysed with panels (160 per airfoil). Doubling the number of panels changes the lift of the smooth NACA shapes by only about 0.1–0.2 %. For the cusped Joukowski the app switches to a different panel scheme that matches the exact solution.</li>
+  <li>The moment is found from the pressure distribution. A thick symmetric airfoil has a small non-zero cm,c/4 in potential flow (about −0.0013 per degree for a 12 % thick section) that thin-airfoil theory does not predict.</li>
+  <li>The streamlines are drawn with even spacing, so it is not a flow-rate plot (neighbouring lines do not carry equal flow).</li>
+</ul></div>
+
+<h2 id="faq">7. Troubleshooting</h2>
+<table>
+<tr><th>Problem</th><th>What to try</th></tr>
+<tr><td>Nothing moves.</td><td>Check <i>Pause/Play</i>. If your system asks for reduced motion the animation starts paused. With an empty flow there is nothing to animate.</td></tr>
+<tr><td>It is slow.</td><td>Lower the particle density, increase the streamline spacing, switch off the Cp heat map, or zoom out less. The heat map is the most expensive option.</td></tr>
+<tr><td>Strange flow near a source or vortex.</td><td>The speed becomes infinite at the centre of a source, vortex or doublet. Particles are removed when they get close to one.</td></tr>
+<tr><td>My file will not load.</td><td>Read the red message under the button. It names the first problem, for example an unknown element or a value out of range.</td></tr>
+<tr><td>Save does nothing.</td><td>Your browser may be blocking downloads. Look for a notification at the top of the window, and allow downloads for this page.</td></tr>
+<tr><td>Numbers look different from my hand calculation.</td><td>Check the angle units (the app uses degrees in the boxes, radians internally) and the vortex sign (Γ &gt; 0 is clockwise).</td></tr>
+</table>
+
+<h2 id="gloss">8. Glossary</h2>
+<table>
+<tr><td>α</td><td>Angle of attack: the angle between the freestream and the chord line.</td></tr>
+<tr><td>α<sub>L=0</sub></td><td>Zero-lift angle of attack.</td></tr>
+<tr><td>Chord c</td><td>The straight line from the leading edge to the trailing edge. Always 1 in this app.</td></tr>
+<tr><td>Cp</td><td>Pressure coefficient, <code>(p − p<sub>∞</sub>)/q<sub>∞</sub> = 1 − (V/V<sub>∞</sub>)²</code>.</td></tr>
+<tr><td>cl, cm</td><td>Section lift and pitching-moment coefficients (per unit span; nose-up moment positive).</td></tr>
+<tr><td>Kutta condition</td><td>The flow leaves the trailing edge smoothly. It fixes the circulation, hence the lift.</td></tr>
+<tr><td>Panel method</td><td>A numerical method that replaces the airfoil surface by many short straight segments carrying source and vortex sheets.</td></tr>
+<tr><td>Streamline</td><td>A line everywhere tangent to the velocity.</td></tr>
+<tr><td>Stagnation point</td><td>A point where the fluid is at rest (V = 0, Cp = 1).</td></tr>
+<tr><td>Aerodynamic centre</td><td>The point about which the moment does not change with α (about c/4 in thin-airfoil theory).</td></tr>
+</table>
+<p style="margin-top:3em;color:#777">Back to the <a href="app.html">app</a>.</p>
+</body>
+</html>
